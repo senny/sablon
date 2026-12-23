@@ -32,6 +32,16 @@ module Sablon
         types.delete_if {|k,v| k == content_type_or_id || v == content_type_or_id }
       end
 
+      # Removes the characters XML 1.0 does not allow: U+0000 to U+001F, except
+      # for tab, line feed and carriage return, plus U+FFFE and U+FFFF
+      # https://www.w3.org/TR/xml/#charsets
+      def strip_invalid_xml_chars(string)
+        string = string.to_s
+        return string unless string.valid_encoding?
+        string = string.delete("\u0000-\u001F", "^\t\n\r")
+        string.encoding == Encoding::UTF_8 ? string.delete("\uFFFE\uFFFF") : string
+      end
+
       private
       def type_wrapping(value)
         types.values.reverse.detect { |type| type.wraps?(value) }
@@ -55,7 +65,7 @@ module Sablon
       end
 
       def append_to(paragraph, display_node, env)
-        string.scan(/[^\n]+|\n/).reverse.each do |part|
+        Content.strip_invalid_xml_chars(string).scan(/[^\n]+|\n/).reverse.each do |part|
           if part == "\n"
             display_node.add_next_sibling Nokogiri::XML::Node.new "w:br", display_node.document
           else
@@ -74,7 +84,7 @@ module Sablon
       def self.wraps?(value) false end
 
       def initialize(value)
-        super Nokogiri::XML.fragment(value)
+        super Nokogiri::XML.fragment(Content.strip_invalid_xml_chars(value))
       end
 
       def append_to(paragraph, display_node, env)
