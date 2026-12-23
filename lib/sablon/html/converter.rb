@@ -15,7 +15,7 @@ module Sablon
     end
 
     def build_ast(input)
-      doc = Nokogiri::HTML.fragment(input)
+      doc = Nokogiri::HTML.fragment(Sablon::Content.strip_invalid_xml_chars(input))
       Root.new(@env, doc)
     end
   end

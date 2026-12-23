@@ -66,6 +66,19 @@ class ContentTest < Sablon::TestCase
     assert_instance_of Sablon::Content::WordML, content
     assert_equal original_content.object_id, content.object_id
   end
+
+  def test_strip_invalid_xml_chars
+    assert_equal "a\t\n\rb", Sablon::Content.strip_invalid_xml_chars("a#{(0..31).map(&:chr).join}\uFFFE\uFFFFb")
+  end
+
+  def test_strip_invalid_xml_chars_in_binary_string
+    assert_equal "caf\u00E9".b, Sablon::Content.strip_invalid_xml_chars("caf\u00E9\u0002".b)
+  end
+
+  def test_strip_invalid_xml_chars_leaves_invalid_byte_sequences
+    string = "caf\xE9\u0000"
+    assert_same string, Sablon::Content.strip_invalid_xml_chars(string)
+  end
 end
 
 class CustomContentTest < Sablon::TestCase
@@ -143,6 +156,26 @@ class ContentStringTest < Sablon::TestCase
     Sablon.content(:string, '').append_to @paragraph, @node, @env
 
     assert_xml_equal @template_text, @document
+  end
+
+  def test_string_with_control_characters
+    # U+0000 to U+001F: only tab, line feed and carriage return are kept
+    Sablon.content(:string, "a#{(0..31).map(&:chr).join}b").append_to @paragraph, @node, @env
+
+    output = "<w:p><w:r><w:t>template</w:t><w:t>a\t</w:t><w:br/><w:t>&#13;b</w:t></w:r></w:p><w:p>AFTER</w:p>"
+    assert_xml_equal output, @document
+  end
+
+  def test_string_with_only_control_characters
+    Sablon.content(:string, "\u0002").append_to @paragraph, @node, @env
+
+    assert_xml_equal @template_text, @document
+  end
+
+  def test_string_with_null_byte
+    Sablon.content(:string, "left\u0000right").append_to @paragraph, @node, @env
+
+    assert_xml_equal "<w:p><w:r><w:t>template</w:t><w:t>leftright</w:t></w:r></w:p><w:p>AFTER</w:p>", @document
   end
 end
 
@@ -235,6 +268,22 @@ class ContentWordMLTest < Sablon::TestCase
     XML
 
     assert_xml_equal output, @document
+  end
+
+  def test_word_ml_with_control_characters
+    @word_ml = "<w:r><w:t>inline\u0002 text</w:t></w:r>"
+    Sablon.content(:word_ml, @word_ml).append_to @paragraph, @node, @env
+
+    assert_xml_equal "<w:p><w:r><w:t>inline text</w:t></w:r></w:p><w:p>AFTER</w:p>", @document
+  end
+
+  def test_word_ml_with_null_bytes
+    # NUL ends parsing of the remaining markup on some libxml2 versions when
+    # it isn't stripped first, unlike other control characters
+    @word_ml = "<w:r><w:t>\u0000inline\u0000\u0000 text</w:t></w:r>"
+    Sablon.content(:word_ml, @word_ml).append_to @paragraph, @node, @env
+
+    assert_xml_equal "<w:p><w:r><w:t>inline text</w:t></w:r></w:p><w:p>AFTER</w:p>", @document
   end
 end
 

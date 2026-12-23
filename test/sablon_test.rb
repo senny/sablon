@@ -81,6 +81,21 @@ class SablonTest < Sablon::TestCase
 
     assert_docx_equal @sample_path, @output_path
   end
+
+  def test_generate_document_with_control_characters
+    template = Sablon.template @template_path
+    context = { title: "R\u00e9\u0000\u0002\uFFFEsu\tm\u00e9\uFFFF", skills: [], education: [], career: [], referees: [] }
+
+    Zip::File.open_buffer(StringIO.new(template.render_to_string(context))) do |docx|
+      document_xml = docx.read("word/document.xml")
+      assert_empty document_xml.scan(/[\x00-\x08\x0B\x0C\x0E-\x1F]/)
+      refute_includes document_xml, "\uFFFE".b
+      refute_includes document_xml, "\uFFFF".b
+      # strict parsing raises an error if the XML is not well-formed
+      document = Nokogiri::XML(document_xml) { |config| config.strict }
+      assert_includes document.text, "R\u00e9su\tm\u00e9"
+    end
+  end
 end
 
 class SablonConditionalsTest < Sablon::TestCase

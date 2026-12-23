@@ -576,6 +576,23 @@ class HTMLConverterTest < Sablon::TestCase
     assert_equal normalize_wordml(expected_output), process(input)
   end
 
+  def test_convert_text_with_null_bytes
+    # a NUL left in place ends parsing of the remaining markup on some
+    # libxml2 versions, unlike other control characters
+    input = "<div>\u0000Lorem ipsum</div><div>dolor\u0000 sit amet</div>"
+    expected_output = <<-DOCX.strip
+      <w:p>
+        <w:pPr><w:pStyle w:val="Normal" /></w:pPr>
+        <w:r><w:t xml:space="preserve">Lorem ipsum</w:t></w:r>
+      </w:p>
+      <w:p>
+        <w:pPr><w:pStyle w:val="Normal" /></w:pPr>
+        <w:r><w:t xml:space="preserve">dolor sit amet</w:t></w:r>
+      </w:p>
+    DOCX
+    assert_equal normalize_wordml(expected_output), process(input)
+  end
+
   private
 
   def process(input)
